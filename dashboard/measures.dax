@@ -1,0 +1,31 @@
+// Create these in Power BI: Modeling > New measure (table: processed_tweets).
+// Copy one block at a time.
+
+Total Tweets = COUNTROWS ( processed_tweets )
+
+Positive = CALCULATE ( [Total Tweets], processed_tweets[sentiment_label] = "positive" )
+
+Negative = CALCULATE ( [Total Tweets], processed_tweets[sentiment_label] = "negative" )
+
+Neutral = CALCULATE ( [Total Tweets], processed_tweets[sentiment_label] = "neutral" )
+
+Positive % = DIVIDE ( [Positive], [Total Tweets] )
+
+Negative % = DIVIDE ( [Negative], [Total Tweets] )
+
+Neutral % = DIVIDE ( [Neutral], [Total Tweets] )
+
+Avg Sentiment Score = AVERAGE ( processed_tweets[sentiment_score] )
+
+// Net sentiment: share of positive minus share of negative, -1 .. +1
+Net Sentiment = [Positive %] - [Negative %]
+
+Last Ingested = MAX ( processed_tweets[ingested_at] )
+
+// Tweets that arrived in the last 60 seconds ("throughput").
+// ingested_at is stored in UTC; if this shows 0 while the producer runs, replace NOW() with UTCNOW().
+Tweets Last Minute =
+CALCULATE (
+    [Total Tweets],
+    processed_tweets[ingested_at] >= NOW () - TIME ( 0, 1, 0 )
+)

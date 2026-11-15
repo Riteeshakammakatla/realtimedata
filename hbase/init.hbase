@@ -1,0 +1,12 @@
+begin
+  create_namespace 'sentiment'
+rescue => e
+  puts "namespace 'sentiment' already exists"
+end
+begin
+  create 'sentiment:tweets', {NAME => 'd', VERSIONS => 1}
+rescue => e
+  puts "table 'sentiment:tweets' already exists"
+end
+describe 'sentiment:tweets'
+exit

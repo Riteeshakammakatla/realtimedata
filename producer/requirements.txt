@@ -1,0 +1,5 @@
+pandas
+confluent-kafka
+pyarrow
+requests
+psycopg2-binary

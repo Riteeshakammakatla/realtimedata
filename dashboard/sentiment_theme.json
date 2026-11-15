@@ -1,0 +1,25 @@
+{
+  "name": "Sentiment Pipeline",
+  "dataColors": ["#2E9E5B", "#D64545", "#8A94A6", "#3A6EA5", "#E0A030", "#7B5EA7"],
+  "background": "#FFFFFF",
+  "foreground": "#1F2933",
+  "tableAccent": "#3A6EA5",
+  "good": "#2E9E5B",
+  "bad": "#D64545",
+  "neutral": "#8A94A6",
+  "maximum": "#2E9E5B",
+  "center": "#8A94A6",
+  "minimum": "#D64545",
+  "textClasses": {
+    "title":   { "fontFace": "Segoe UI Semibold", "fontSize": 14, "color": "#1F2933" },
+    "callout": { "fontFace": "Segoe UI Semibold", "fontSize": 28, "color": "#1F2933" },
+    "label":   { "fontFace": "Segoe UI", "fontSize": 10, "color": "#52606D" }
+  },
+  "visualStyles": {
+    "*": { "*": {
+      "border": [{ "show": true, "color": { "solid": { "color": "#E4E7EB" } }, "radius": 8 }],
+      "dropShadow": [{ "show": false }]
+    } },
+    "page": { "*": { "background": [{ "color": { "solid": { "color": "#F5F7FA" } }, "transparency": 0 }] } }
+  }
+}

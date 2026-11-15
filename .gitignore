@@ -1,0 +1,14 @@
+.env
+venv/
+tools/
+checkpoints/
+data/*.csv
+!data/.gitkeep
+spark-streaming/target/
+spark-streaming/project/target/
+spark-streaming/project/project/
+spark-streaming/.bsp/
+jars/
+*.pbix.bak
+__pycache__/
+dashboard/*.backup.pbix
