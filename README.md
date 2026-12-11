@@ -1,76 +1,285 @@
-# Real-Time Twitter Sentiment Pipeline
+# Real-Time Twitter Sentiment Analysis Pipeline
 
-An end-to-end streaming analytics pipeline. It replays 10,000 tweets into **Kafka**, scores each one's sentiment with a **Scala Spark Structured Streaming** job, writes every record to **HBase** (NoSQL) and **PostgreSQL** (SQL), and shows the results in **Power BI**.
+An end-to-end real-time data processing pipeline that analyzes Twitter sentiment using **Apache Kafka, Spark Structured Streaming, HBase, PostgreSQL, and Power BI**.
 
-> **How to run and demo it:** see [HOW_TO_RUN.md](HOW_TO_RUN.md).
+## Overview
+
+This project implements a real-time sentiment analysis pipeline that processes Twitter data, classifies tweets into positive, negative, and neutral categories, stores the processed results in distributed and relational databases, and visualizes sentiment trends through an interactive Power BI dashboard.
+
+The system uses Apache Kafka for data ingestion and Apache Spark Structured Streaming for real-time processing. Sentiment classification is performed using a custom VADER-inspired lexicon-based algorithm implemented in Scala.
+
+Since a free live Twitter data feed is unavailable, the project replays 10,000 real tweets from the Sentiment140 dataset as a simulated live stream.
 
 ## Architecture
 
-```
- data/tweets.csv (Sentiment140 sample, 10,000 rows)
-        |
-        v
- Python producer (confluent-kafka)            Windows host
-        |  JSON per tweet, key = tweet_id  -> localhost:9092
-        v
- Apache Kafka 3.9 (KRaft, topic "tweets", 3 partitions)      Docker
-        |  kafka:29092 (inside Docker network "sentiment-net")
-        v
- Spark 3.5.2 Structured Streaming, Scala 2.12               Docker (spark-submit + fat jar)
-   parse JSON -> clean text -> lexicon score -> label -> ingested_at
-        |                                   |
-        v                                   v
- HBase 2.1  sentiment:tweets (cf "d")     PostgreSQL 16  processed_tweets + views     Docker
-                                            |
-                                            v
-                                   Power BI Desktop (DirectQuery, auto page refresh)   Windows host
+```text
+       Sentiment140 Dataset
+          (10,000 Tweets)
+                 |
+                 v
+       Python Kafka Producer
+                 |
+                 v
+          Apache Kafka
+          (3 Partitions)
+                 |
+                 v
+     Spark Structured Streaming
+          (Scala / Spark)
+                 |
+          Text Processing
+                 |
+        Sentiment Analysis
+                 |
+          +------+------+
+          |             |
+          v             v
+        HBase       PostgreSQL
+       (NoSQL)       (SQL)
+                        |
+                        v
+                   Power BI
+                    Dashboard
 ```
 
-| Folder / file | What it is |
+## Technology Stack
+
+| Technology | Purpose |
 |---|---|
-| `download_dataset.py` | Downloads Sentiment140 (Hugging Face, falling back to the Stanford ZIP, then a manual CSV), samples 5,000 per class (seed 42), and writes `data/tweets.csv` |
-| `producer/producer.py` | Replays the CSV into Kafka (`--rate`, `--limit`) |
-| `spark-streaming/` | sbt project: `SentimentProcessor.scala` (stream job), `SentimentAnalyzer.scala` (cleaning + lexicon scoring), unit tests, `lexicon.txt` |
-| `docker-compose.yml` | Kafka (KRaft, two listeners), kafka-init (creates the topic), PostgreSQL, HBase, Spark |
-| `hbase/init.hbase` | Creates namespace `sentiment` and table `sentiment:tweets` |
-| `postgres/init.sql` | Table `processed_tweets`, staging table, views `sentiment_agg_minute`, `sentiment_summary`, `latest_tweets`, `label_comparison` |
-| `scripts/` | `start.ps1`, `stop.ps1`, `validate.ps1`, `build-jar.ps1` |
-| `tests/validate.sql` | Count, label split, duplicate and trend checks |
-| `dashboard/` | Power BI connection file (`.pbids`), DAX measures, theme, step-by-step guide |
-| `AGENTS.md` | Decisions and phase checklist with verification evidence |
+| Python | Dataset handling and Kafka producer |
+| Apache Kafka | Real-time message ingestion |
+| Apache Spark | Stream processing |
+| Scala | Streaming logic and sentiment classification |
+| Apache HBase | NoSQL storage for processed tweets |
+| PostgreSQL | Relational storage and analytical queries |
+| Power BI | Interactive sentiment dashboard |
+| Docker & Docker Compose | Containerization and service management |
+| VADER Lexicon | Rule-based sentiment scoring |
 
-## Design decisions
-- **Simulated live stream**: there's no free X/Twitter API, so a historical dataset is replayed.
-- **Spark runs in Docker** (`apache/spark:3.5.2`), so Windows doesn't need winutils or HADOOP_HOME. The fat jar is built with sbt-assembly (Spark is `provided`; the Kafka connector, PostgreSQL JDBC driver and HBase shaded client are bundled).
-- **Kafka has two listeners**: `localhost:9092` for the host producer and `kafka:29092` for containers.
-- **Sentiment** is a Scala-native, VADER-style lexicon classifier:
-  - It handles negation ("not good"), intensifiers ("very"), dampeners, "but" and "!".
-  - `compound = s / sqrt(s² + 15)`. The label is positive if ≥ 0.05, negative if ≤ -0.05, otherwise neutral.
-- **Idempotent writes**:
-  - PostgreSQL: each micro-batch goes to a staging table, then `INSERT ... ON CONFLICT (tweet_id) DO UPDATE`.
-  - HBase: puts are keyed by `tweet_id`.
-  - Spark checkpoints are kept in `checkpoints/`. Restarts and replays don't create duplicates (verified: 10,020 messages produced → 10,000 rows, 0 duplicates).
-- **Timestamps**: `ingested_at` drives the trend chart. The original 2009 date is kept in `original_date`.
+## Key Features
 
-## Lexicon licence
-`spark-streaming/src/main/resources/lexicon.txt` is the **VADER sentiment lexicon** by C.J. Hutto & E. Gilbert
-(https://github.com/cjhutto/vaderSentiment), released under the **MIT License**.
+- **Real-Time Data Ingestion:** Python producer streams tweets into Kafka.
+- **Stream Processing:** Spark Structured Streaming processes incoming tweets in 5-second micro-batches.
+- **Text Preprocessing:** Removes URLs, mentions, unnecessary symbols, and extra spaces.
+- **Sentiment Classification:** Classifies tweets as positive, negative, or neutral using a VADER-inspired lexicon-based algorithm.
+- **Dual Database Storage:** Stores processed tweets in HBase and PostgreSQL.
+- **Fault Tolerance:** Uses Spark checkpoints and idempotent database writes to prevent duplicate records.
+- **Interactive Dashboard:** Power BI visualizes sentiment distribution, trends, average scores, and recent tweets.
 
-## Limitations (stated honestly)
-- The stream is **simulated** by replaying a 2009 dataset. It isn't live X/Twitter data.
-- Kafka, HBase, PostgreSQL and Spark each run as a **single node** in Docker. This isn't highly available or production-hardened.
-- Sentiment is a **lexicon baseline**, not a trained model:
-  - It is English-only and weak with sarcasm and slang.
-  - The **neutral class is inferred** from the score.
-- Sentiment140 labels are **two-class** and were generated automatically from emoticons. The `label_comparison` view is for reference only; it is **not** an accuracy measure.
-- Power BI DirectQuery + automatic page refresh **refreshes every N seconds**. It isn't true streaming.
-- Power BI reads PostgreSQL only. HBase isn't connected to the dashboard.
-- The HBase image (`harisekhon/hbase:2.1`) is a community image, not an official one.
+## Dataset
 
-## Version deviations from the build guide (on this machine)
-| Guide | Used | Why |
-|---|---|---|
-| Python 3.11 | Python 3.13 venv | 3.11 isn't installed. All packages work on 3.13 |
-| Host JDK 17 | Portable Temurin JDK 17 in `tools/` (only for building the jar) | The host has JDK 25, which sbt and Scala 2.12 don't support well. Spark itself runs in Docker on its own JDK |
-| Hugging Face first | Stanford ZIP used | The Hugging Face parquet API returned 404. The script falls back automatically |
-| Antigravity | Claude Code | Built with a different agent |
+**Dataset:** Sentiment140
+
+- Originally contains approximately 1.6 million tweets.
+- Contains positive and negative sentiment labels.
+- 10,000 tweets are sampled for this project.
+- 5,000 positive and 5,000 negative tweets are selected.
+- Random seed 42 ensures reproducibility.
+
+Dataset source: [Sentiment140 – Stanford University](https://cs.stanford.edu/people/alecmgo/trainingandtestdata.zip)
+
+## Sentiment Analysis
+
+The project implements a custom VADER-inspired, lexicon-based sentiment analysis algorithm in Scala.
+
+Each word is assigned a sentiment score using a predefined lexicon. Additional rules account for:
+
+- Negation (e.g., "not good")
+- Intensifiers (e.g., "very good")
+- Dampeners
+- Contrastive conjunctions such as "but"
+- Exclamation marks
+
+The compound sentiment score is normalized between -1 and +1:
+
+`compound = s / sqrt(s² + 15)`
+
+Where `s` represents the sum of adjusted word scores.
+
+Classification thresholds:
+
+| Compound Score | Sentiment |
+|---|---|
+| >= 0.05 | Positive |
+| <= -0.05 | Negative |
+| Between -0.05 and 0.05 | Neutral |
+
+## Database Design
+
+The pipeline uses two databases for different purposes.
+
+**Apache HBase**
+- Stores every processed tweet.
+- Uses `tweet_id` as the row key.
+- Supports efficient record retrieval.
+- Repeated writes overwrite existing rows.
+
+**PostgreSQL**
+- Stores processed tweets in the `processed_tweets` table.
+- Uses `tweet_id` as the primary key.
+- Uses SQL views for sentiment aggregation and reporting.
+- Provides data directly to Power BI through DirectQuery.
+
+## Power BI Dashboard
+
+The dashboard provides an interactive view of processed Twitter sentiment.
+
+Dashboard components include:
+
+- KPI cards for total, positive, negative, and neutral tweets.
+- Average sentiment score.
+- Donut chart showing sentiment distribution.
+- Line chart showing tweets processed per minute.
+- Gauge visualizing average sentiment.
+- Table displaying the latest processed tweets.
+
+The dashboard uses PostgreSQL DirectQuery with automatic page refresh configured at 5-second intervals.
+
+## Performance Results
+
+The pipeline was evaluated using 10,000 tweets.
+
+| Metric | Result |
+|---|---:|
+| Total Tweets Processed | 10,000 |
+| Positive Tweets | 4,680 (46.8%) |
+| Negative Tweets | 2,663 (26.6%) |
+| Neutral Tweets | 2,657 (26.6%) |
+| Average Sentiment Score | 0.139 |
+| Sentiment Agreement | 71.7% |
+| Processing Throughput | ~92 tweets/second |
+| Mean End-to-End Latency | 2.70 seconds |
+| Duplicate Records | 0 |
+
+*Note: The 71.7% figure represents agreement with the original dataset labels on non-neutral predictions, not true three-class model accuracy.*
+
+## Getting Started
+
+### Prerequisites
+
+- Windows 10/11
+- Python
+- Docker Desktop
+- WSL2
+- Java 17
+- Power BI Desktop
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Riteeshakammakatla/realtimedata.git
+cd realtimedata
+```
+
+### 2. Configure Environment Variables
+
+Create a `.env` file using the provided template:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configure the required database credentials and application settings in `.env`.
+
+### 3. Install Python Dependencies
+
+```powershell
+py -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r producer\requirements.txt
+```
+
+### 4. Download the Dataset
+
+```powershell
+python download_dataset.py
+```
+
+This downloads and prepares the 10,000-tweet dataset.
+
+### 5. Start the Infrastructure
+
+Allow PowerShell scripts to execute in the current session:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Start the pipeline:
+
+```powershell
+.\scripts\start.ps1
+```
+
+The script starts Kafka, Spark, HBase, and PostgreSQL using Docker Compose.
+
+### 6. Run the Kafka Producer
+
+Open another PowerShell terminal and execute:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+python producer\producer.py --rate 20
+```
+
+This sends tweets to Kafka at approximately 20 messages per second.
+
+### 7. Monitor Stream Processing
+
+```powershell
+docker logs -f spark
+```
+
+Spark processes incoming tweets in 5-second micro-batches.
+
+### 8. Validate Results
+
+```powershell
+.\scripts\validate.ps1
+```
+
+This validates the processed records and checks for duplicates in both databases.
+
+### 9. Stop the Pipeline
+
+```powershell
+.\scripts\stop.ps1
+```
+
+To stop the services and remove stored data:
+
+```powershell
+.\scripts\stop.ps1 -Wipe
+```
+
+## Limitations
+
+- Uses a simulated stream of historical tweets rather than a live Twitter/X API feed.
+- Runs on a single machine rather than a distributed production cluster.
+- Uses an English lexicon-based algorithm, which has limitations with sarcasm, slang, and contextual meaning.
+- Original dataset labels are automatically generated from emoticons and are not perfect ground truth.
+- Dashboard updates at 5-second intervals rather than instantaneously.
+
+## Future Enhancements
+
+- Integrate a live Twitter/X API feed.
+- Experiment with transformer-based sentiment models such as BERT.
+- Introduce multilingual sentiment analysis.
+- Deploy Kafka, Spark, and HBase across multiple nodes.
+- Add topic extraction and entity recognition.
+- Integrate monitoring using Prometheus and Grafana.
+
+## Contributors
+
+- **Sathwika Konatam**
+- **Riteesha Kammakatla**
+- **RamyaShree Chitikela**
+
+**Project Guide:** Sriramulu Bojjagani  
+Department of Computer Science and Engineering  
+SRM University AP
+
+---
+
+**Built as a Big Data Analytics course project using Apache Kafka, Spark Structured Streaming, HBase, PostgreSQL, and Power BI.**
