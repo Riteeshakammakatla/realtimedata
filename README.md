@@ -253,33 +253,4 @@ To stop the services and remove stored data:
 .\scripts\stop.ps1 -Wipe
 ```
 
-## Limitations
 
-- Uses a simulated stream of historical tweets rather than a live Twitter/X API feed.
-- Runs on a single machine rather than a distributed production cluster.
-- Uses an English lexicon-based algorithm, which has limitations with sarcasm, slang, and contextual meaning.
-- Original dataset labels are automatically generated from emoticons and are not perfect ground truth.
-- Dashboard updates at 5-second intervals rather than instantaneously.
-
-## Future Enhancements
-
-- Integrate a live Twitter/X API feed.
-- Experiment with transformer-based sentiment models such as BERT.
-- Introduce multilingual sentiment analysis.
-- Deploy Kafka, Spark, and HBase across multiple nodes.
-- Add topic extraction and entity recognition.
-- Integrate monitoring using Prometheus and Grafana.
-
-## Contributors
-
-- **Sathwika Konatam**
-- **Riteesha Kammakatla**
-- **RamyaShree Chitikela**
-
-**Project Guide:** Sriramulu Bojjagani  
-Department of Computer Science and Engineering  
-SRM University AP
-
----
-
-**Built as a Big Data Analytics course project using Apache Kafka, Spark Structured Streaming, HBase, PostgreSQL, and Power BI.**
